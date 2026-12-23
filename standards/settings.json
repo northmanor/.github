@@ -1,0 +1,32 @@
+{
+  "$comment": "Shared repository policy. scripts/sync-repos.py applies it to every repository in repos.json. Change it here, open a PR, merge, then run the sync with --apply.",
+
+  "repository": {
+    "allow_squash_merge": true,
+    "allow_merge_commit": false,
+    "allow_rebase_merge": false,
+    "squash_merge_commit_title": "PR_TITLE",
+    "squash_merge_commit_message": "PR_BODY",
+    "delete_branch_on_merge": true,
+    "allow_auto_merge": true,
+    "allow_update_branch": true
+  },
+
+  "branch_ruleset": {
+    "name": "standard: default branch",
+    "required_checks": ["ci / Checks", "ci / PR title"],
+    "strict_checks": true,
+    "required_approvals": "auto",
+    "$required_approvals": "auto = 0 while the owner is the only person with write access, 1 as soon as a second developer is added. Or a fixed number.",
+    "dismiss_stale_reviews_on_push": true,
+    "require_code_owner_review": true,
+    "required_review_thread_resolution": true,
+    "require_linear_history": true
+  },
+
+  "tag_ruleset": {
+    "name": "standard: release tags",
+    "include": ["refs/tags/v*.*"],
+    "$include": "Release tags (v0.02, v1.2.3) can be created but never moved or deleted. Major tags such as v1 are not matched, so they can move."
+  }
+}

@@ -1,0 +1,70 @@
+# Shared CI (reusable). A project calls it from its own .github/workflows/ci.yml:
+#
+#   jobs:
+#     ci:
+#       uses: northmanor/.github/.github/workflows/ci.yml@v1
+#       with:
+#         runs-on: macos-26        # default ubuntu-latest
+#
+# Status checks it reports (the names the shared branch ruleset requires):  "ci / Checks"  and  "ci / PR title".
+# Project-specific work lives in the project's scripts/ci.sh; this file only decides when and where it runs.
+name: Shared CI
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label for the project checks
+        type: string
+        default: ubuntu-latest
+      script:
+        description: Project check script, run with bash from the repository root
+        type: string
+        default: scripts/ci.sh
+      timeout-minutes:
+        type: number
+        default: 30
+      check-pr-title:
+        description: Require a Conventional Commits pull request title
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request' && inputs.check-pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conventional Commits title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([A-Za-z0-9._/-]+\))?!?: .+'
+          if [[ "$TITLE" =~ $re ]]; then
+            echo "OK: $TITLE"
+          else
+            echo "::error::PR title must look like 'type(scope): summary', e.g. 'feat(notes): export to PDF' or 'fix: crash on empty transcript'."
+            echo "::error::Allowed types: feat fix docs style refactor perf test build ci chore revert. The title becomes the squash commit on main."
+            echo "Got: $TITLE"
+            exit 1
+          fi
+
+  checks:
+    name: Checks
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run project checks
+        env:
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          if [ ! -f "$SCRIPT" ]; then
+            echo "::error::$SCRIPT is missing. Every project provides it: the one command that must pass before merge."
+            exit 1
+          fi
+          bash "$SCRIPT"

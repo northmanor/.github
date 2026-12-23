@@ -1,0 +1,8 @@
+{
+  "$comment": "Repositories that follow the shared standards. Add a repo here (PR) when it adopts them. Per-repo 'overrides' merge over settings.json, e.g. {\"branch_ruleset\": {\"required_checks\": [\"ci / Checks\"]}}.",
+  "owner": "northmanor",
+  "repos": [
+    { "name": ".github" },
+    { "name": "EchoWise" }
+  ]
+}
