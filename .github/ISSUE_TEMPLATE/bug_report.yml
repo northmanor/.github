@@ -1,0 +1,31 @@
+name: Bug report / 问题反馈
+description: Something does not work as expected / 有功能不正常
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 发生了什么
+      description: What you did, what you expected, what happened instead. / 做了什么、期望什么、实际怎样。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: input
+    id: version
+    attributes:
+      label: Version and system / 版本和系统
+      placeholder: e.g. 0.02, macOS 15.4, Apple silicon
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots / 日志或截图
+      description: Remove any private data (names, meeting content, keys) first. / 请先去掉姓名、会议内容、密钥等隐私信息。

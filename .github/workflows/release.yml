@@ -1,0 +1,116 @@
+# Shared release (reusable). A project calls it from its own .github/workflows/release.yml on a version tag:
+#
+#   on:
+#     push:
+#       tags: ['v*.*']
+#     workflow_dispatch:
+#       inputs:
+#         dry-run: { type: boolean, default: true }
+#   jobs:
+#     release:
+#       uses: northmanor/.github/.github/workflows/release.yml@v1
+#       permissions: { contents: write }
+#       with:
+#         runs-on: macos-26
+#         dry-run: ${{ inputs.dry-run == true }}
+#
+# The project's scripts/release.sh <version> writes everything to publish into dist/release/:
+#   - the release files (any name), and optionally
+#   - dist/release/notes.md: the release notes (otherwise GitHub generates them from the merged pull requests).
+# A tag publishes a GitHub release; a run from a branch, or a dry run, only builds and keeps the files as an artifact.
+name: Shared release
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        type: string
+        default: ubuntu-latest
+      script:
+        type: string
+        default: scripts/release.sh
+      timeout-minutes:
+        type: number
+        default: 60
+      dry-run:
+        description: Build only, do not publish
+        type: boolean
+        default: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: v
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            TAG="$REF_NAME"
+            git fetch -q origin "$DEFAULT_BRANCH"
+            if ! git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"; then
+              echo "::error::Tag $TAG is not on $DEFAULT_BRANCH. Release tags go on a merge commit of $DEFAULT_BRANCH."
+              exit 1
+            fi
+          elif [ -f VERSION ]; then
+            TAG="v$(tr -d ' \n' < VERSION)"
+          else
+            echo "::error::Not a tag run and no VERSION file to read the version from."
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Release tags look like v1.2.3 (or v0.02); got $TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG from $(git rev-parse --short HEAD)"
+
+      - name: Build release files
+        env:
+          SCRIPT: ${{ inputs.script }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          [ -f "$SCRIPT" ] || { echo "::error::$SCRIPT is missing."; exit 1; }
+          rm -rf dist/release && mkdir -p dist/release
+          bash "$SCRIPT" "$VERSION"
+          ls -la dist/release
+          if [ -z "$(find dist/release -type f ! -name notes.md)" ]; then
+            echo "::error::$SCRIPT put no release files in dist/release/."
+            exit 1
+          fi
+          (cd dist/release && find . -type f ! -name notes.md -exec shasum -a 256 {} +)
+
+      - name: Keep files as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.v.outputs.tag }}
+          path: dist/release/
+          retention-days: 14
+
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag' && !inputs.dry-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          TITLE: ${{ github.event.repository.name }} ${{ steps.v.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Published releases are not replaced; release a new version instead."
+            exit 1
+          fi
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < <(find dist/release -type f ! -name notes.md | sort)
+          if [ -f dist/release/notes.md ]; then notes=(--notes-file dist/release/notes.md); else notes=(--generate-notes); fi
+          gh release create "$TAG" "${files[@]}" --verify-tag --title "$TITLE" "${notes[@]}"
